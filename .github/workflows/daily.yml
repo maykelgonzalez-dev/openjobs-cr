@@ -1,0 +1,60 @@
+# Runs the pipeline every day and saves the database and report in the private data repo.
+name: daily
+
+on:
+  schedule:
+    - cron: "17 12 * * *" # 12:17 UTC = 6:17 a.m. Costa Rica
+  workflow_dispatch: # manual button, for testing
+
+permissions:
+  contents: read
+
+# Two runs at once would overwrite each other's database.
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+env:
+  DATA_REPO: git@github.com:${{ github.repository_owner }}/openjobs-cr-data.git
+  GIT_SSH_COMMAND: ssh -i ~/.ssh/data_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+
+      - name: Load the data repo key
+        env:
+          DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DATA_DEPLOY_KEY" > ~/.ssh/data_key
+          chmod 600 ~/.ssh/data_key
+          # GitHub's published host key (gh api meta), so SSH trusts only the real server.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+
+      - name: Download the database
+        run: |
+          git clone --depth 1 "$DATA_REPO" data-repo
+          # Never start from an empty database without warning (SPEC 5.3).
+          test -f data-repo/openjobs.db || { echo "openjobs.db missing in the data repo"; exit 1; }
+          mkdir -p data
+          cp data-repo/openjobs.db data/openjobs.db
+
+      - run: uv run python -m openjobs_cr.run
+
+      - name: Save the database and report
+        run: |
+          mkdir -p data-repo/reports
+          cp data/openjobs.db data-repo/openjobs.db
+          cp reports/*.md data-repo/reports/
+          cd data-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add openjobs.db reports
+          git commit -m "data: daily run $(date -u +%F)"
+          git push origin HEAD
