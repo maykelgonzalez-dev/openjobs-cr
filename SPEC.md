@@ -212,5 +212,5 @@ Si el `.db` no se puede descargar, la corrida falla; nunca empieza con una base 
 - **Pipeline:** Python 3.12, httpx, pydantic v2, PyYAML y sqlite3 (stdlib).
 - **Desarrollo:** uv (versión de Python y dependencias), pytest y ruff.
 - **Ejecución:** GitHub Actions.
-- **Web:** HTML, CSS y JavaScript sin framework, en GitHub Pages. Lee el JSON que genera el pipeline; no hay servidor.
+- **Web:** HTML, CSS y JavaScript sin framework, en GitHub Pages. Lee el JSON que genera el pipeline; no hay servidor. La interfaz está en inglés. La lógica de filtrado va en funciones puras (`web/filters.js`) testeadas con `node --test`, el runner que trae Node, sin `package.json` ni paquetes npm.
 - **Nube (V2):** Azure Blob Storage.
