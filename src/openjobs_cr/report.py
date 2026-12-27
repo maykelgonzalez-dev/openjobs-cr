@@ -5,6 +5,8 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from openjobs_cr.db import DROP_LIMIT
+
 COSTA_RICA = ZoneInfo("America/Costa_Rica")
 MATCHES = ("cr", "latam", "ambiguous")
 
@@ -31,14 +33,18 @@ WHERE j.closed_at = :run_id
 ORDER BY c.name, j.title
 """
 
-# The API answered 0 jobs but the company still has open ones (see db.close_missing).
-EMPTY_ANSWERS = """
-SELECT c.name, COUNT(j.id)
+# The answer was not trusted, so nothing closed (see db.trusted_answer).
+SUDDEN_DROPS = """
+SELECT c.name, r.jobs_fetched, COUNT(j.id),
+  (SELECT p.jobs_fetched FROM runs p
+   WHERE p.company_id = r.company_id AND p.status = 'ok' AND p.id < r.id
+   ORDER BY p.id DESC LIMIT 1) AS previous
 FROM runs r
 JOIN companies c ON c.id = r.company_id
 JOIN jobs j ON j.company_id = r.company_id AND j.closed_at IS NULL
-WHERE r.run_id = :run_id AND r.status = 'ok' AND r.jobs_fetched = 0
-GROUP BY c.name
+WHERE r.run_id = :run_id AND r.status = 'ok'
+GROUP BY r.id
+HAVING (previous IS NULL AND r.jobs_fetched = 0) OR r.jobs_fetched < previous * :drop_limit
 ORDER BY c.name
 """
 
@@ -59,14 +65,15 @@ ORDER BY c.name
 
 def build_report(conn: sqlite3.Connection, run_id: str) -> str:
     """Write the Markdown report of one run."""
-    params = {"run_id": run_id}
+    params = {"run_id": run_id, "drop_limit": DROP_LIMIT}
     open_by_match = dict(conn.execute(OPEN_BY_MATCH).fetchall())
     new = conn.execute(NEW_JOBS, params).fetchall()
     closed = conn.execute(CLOSED_JOBS, params).fetchall()
     warnings = [
-        f"**Empty answer:** {name} returned 0 jobs but has {count} open. "
-        "Nothing closed; they close if the next run is empty too."
-        for name, count in conn.execute(EMPTY_ANSWERS, params)
+        f"**Sudden drop:** {name} returned {fetched} jobs but has {count} open"
+        + ("" if previous is None else f" (the run before returned {previous})")
+        + ". Nothing closed; they close if the next run confirms it."
+        for name, fetched, count, previous in conn.execute(SUDDEN_DROPS, params)
     ] + [
         f"**Inconsistent counts:** {name} kept {kept} jobs but saved {saved}."
         for name, kept, saved in conn.execute(INCONSISTENT, params)

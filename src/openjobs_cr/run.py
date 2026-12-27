@@ -23,6 +23,7 @@ from openjobs_cr.db import (
     last_fetched,
     record_run,
     save_jobs,
+    trusted_answer,
     upsert_company,
 )
 from openjobs_cr.export import build_export, write_export
@@ -72,8 +73,8 @@ def run_company(
     company_id = upsert_company(conn, company)
     saved = save_jobs(conn, kept, company_id, now)
     # Only reached when the fetch worked: a failing company closes nothing.
-    # An empty answer may be a glitch, so jobs close only on the second one in a row.
-    if fetched or last_fetched(conn, company_id) == 0:
+    # A sudden drop may be a glitch, so jobs close only if the next run confirms it.
+    if trusted_answer(len(fetched), last_fetched(conn, company_id)):
         close_missing(conn, company_id, now)
     return CompanyRun(
         run_id=now.isoformat(),

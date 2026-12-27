@@ -211,3 +211,26 @@ def test_answer_without_cr_jobs_closes_at_once(conn, raw, tmp_path, waits):
 
     assert len(others["jobs"]) == 3
     assert open_job_count(conn) == 0
+
+
+def one_other_job(raw: dict) -> dict:
+    """The same response with a single job outside Costa Rica."""
+    return {**raw, "jobs": [j for j in raw["jobs"] if j["location"]["name"] != "Costa Rica"][:1]}
+
+
+def test_sudden_drop_closes_nothing(conn, raw, tmp_path, waits):
+    run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
+
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, TOMORROW)
+
+    assert open_job_count(conn) == 1
+
+
+def test_confirmed_drop_closes_jobs(conn, raw, tmp_path, waits):
+    run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, TOMORROW)
+
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, DAY_3)
+
+    closed_at = conn.execute("SELECT closed_at FROM jobs").fetchone()[0]
+    assert closed_at == DAY_3.isoformat()

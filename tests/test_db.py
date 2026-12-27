@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from openjobs_cr.db import close_missing, init_db, save_jobs, upsert_company
+from openjobs_cr.db import close_missing, init_db, save_jobs, trusted_answer, upsert_company
 from openjobs_cr.models import Company, Job
 
 EBANX = Company(name="EBANX", ats="greenhouse", token="ebanx")
@@ -151,3 +151,19 @@ def test_closed_job_keeps_its_closing_date(conn):
 
     assert closed == 0
     assert closed_at(conn, "1") == TOMORROW.isoformat()
+
+
+@pytest.mark.parametrize(
+    ("fetched", "previous", "trusted"),
+    [
+        (5, None, True),  # first run with jobs
+        (0, None, False),  # first run, empty: could be a glitch
+        (0, 0, True),  # empty twice in a row: confirmed
+        (0, 50, False),  # sudden empty answer
+        (3, 1018, False),  # sudden drop, like Bluelight on 2026-12-27
+        (4, 10, True),  # exactly 40% of the run before is still trusted
+        (3, 10, False),  # below 40%
+    ],
+)
+def test_trusted_answer(fetched, previous, trusted):
+    assert trusted_answer(fetched, previous) is trusted

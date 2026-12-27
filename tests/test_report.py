@@ -123,6 +123,17 @@ def test_warns_about_empty_answers(conn):
     assert "EBANX returned 0 jobs but has 2 open" in warnings
 
 
+def test_warns_about_sudden_drops(conn):
+    company_id = upsert_company(conn, EBANX)
+    save_jobs(conn, [make_job("1"), make_job("2")], company_id, now=YESTERDAY)
+    record_run(conn, make_run(company_id, run_id=YESTERDAY.isoformat(), jobs_fetched=1018))
+    record_run(conn, make_run(company_id, jobs_fetched=3, jobs_kept=0, jobs_saved=0))
+
+    warnings = section(build_report(conn, RUN_ID), "Warnings")
+
+    assert "EBANX returned 3 jobs but has 2 open (the run before returned 1018)" in warnings
+
+
 def test_flags_inconsistent_counts(conn):
     company_id = upsert_company(conn, EBANX)
     record_run(conn, make_run(company_id, jobs_kept=3, jobs_saved=2))

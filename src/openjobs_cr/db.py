@@ -155,6 +155,17 @@ def last_fetched(conn: sqlite3.Connection, company_id: int) -> int | None:
     return row[0] if row else None
 
 
+# An answer below 40% of the run before (a drop of more than 60%) may be a glitch.
+DROP_LIMIT = 0.4
+
+
+def trusted_answer(fetched: int, previous: int | None) -> bool:
+    """Whether an answer is safe to close missing jobs on, given the run before."""
+    if previous is None:
+        return fetched > 0
+    return fetched >= previous * DROP_LIMIT
+
+
 def _job_row(job: Job, company_id: int, now: datetime) -> dict:
     """Turn a Job into the named parameters of UPSERT_JOB."""
     return {
