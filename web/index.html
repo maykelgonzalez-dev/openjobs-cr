@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenJobs CR</title>
+    <meta name="description" content="Tech jobs in Costa Rica from public job board APIs, updated every morning." />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>OpenJobs CR</h1>
+      <p id="summary">Loading jobs…</p>
+    </header>
+
+    <main>
+      <form id="filters" role="search">
+        <label class="search">
+          Search
+          <input type="search" id="query" placeholder="Title, company or place" autocomplete="off" />
+        </label>
+        <label>
+          Company
+          <select id="company">
+            <option value="">All</option>
+          </select>
+        </label>
+        <label>
+          Mode
+          <select id="mode">
+            <option value="">All</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="onsite">On-site</option>
+            <option value="unknown">Not stated</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="ambiguous" />
+          Show unclear locations
+        </label>
+      </form>
+
+      <p id="count" aria-live="polite"></p>
+      <ul id="jobs"></ul>
+      <noscript>This page needs JavaScript to show the jobs.</noscript>
+    </main>
+
+    <!-- One job card; app.js copies it and fills each field with textContent. -->
+    <template id="job-card">
+      <li class="job">
+        <h2 class="title"></h2>
+        <p class="meta">
+          <span class="company"></span>
+          <span class="location"></span>
+          <span class="mode"></span>
+          <span class="badge"></span>
+        </p>
+        <p class="foot">
+          <span class="seen"></span>
+          <a class="link" target="_blank" rel="noopener noreferrer">View posting ↗</a>
+        </p>
+      </li>
+    </template>
+
+    <footer>
+      <p>
+        Data from the public APIs of Greenhouse, Lever and SmartRecruiters, updated every morning.
+        Each link opens the original posting; descriptions are not copied here.
+      </p>
+      <p><a href="https://github.com/maykelgonzalezcr/openjobs-cr">Source code</a></p>
+    </footer>
+  </body>
+</html>

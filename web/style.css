@@ -1,0 +1,177 @@
+/* Colors live in variables, so dark mode only swaps them. */
+:root {
+  --bg: #f7f7f5;
+  --card: #ffffff;
+  --text: #1d1d1f;
+  --muted: #5f6368;
+  --line: #e2e2de;
+  --accent: #0b6e4f;
+  --badge-cr: #d8efe5;
+  --badge-latam: #dde7f7;
+  --badge-unclear: #eeeeea;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151617;
+    --card: #1f2022;
+    --text: #ececec;
+    --muted: #a0a4a8;
+    --line: #34363a;
+    --accent: #5cc8a1;
+    --badge-cr: #1f4436;
+    --badge-latam: #253752;
+    --badge-unclear: #333438;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 52rem;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+#summary,
+#count,
+footer {
+  color: var(--muted);
+}
+
+#summary {
+  margin: 0.25rem 0 1.5rem;
+}
+
+/* Filters wrap onto several lines on narrow screens. */
+#filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+#filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+#filters .search {
+  flex: 1 1 100%;
+}
+
+#filters .check {
+  flex-direction: row;
+  align-items: center;
+  padding-bottom: 0.5rem;
+}
+
+input[type="search"],
+select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.job {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.job .title {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+}
+
+.job p {
+  margin: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--muted);
+}
+
+/* A dot between the company, place and mode; empty parts are hidden. */
+.meta span:empty {
+  display: none;
+}
+
+.meta span:not(.badge):not(:first-child)::before {
+  content: "·";
+  margin-right: 0.5rem;
+}
+
+.badge {
+  padding: 0 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--badge-unclear);
+}
+
+.badge.cr {
+  background: var(--badge-cr);
+}
+
+.badge.latam {
+  background: var(--badge-latam);
+}
+
+.job .foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+footer {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
