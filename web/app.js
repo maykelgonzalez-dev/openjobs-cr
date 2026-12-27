@@ -1,5 +1,5 @@
 // Loads jobs.json, fills the filters and draws the job list. The filtering logic lives in filters.js.
-import { companyNames, filterJobs, safeUrl } from "./filters.js";
+import { companyNames, filterJobs, groupJobs, postingLinks } from "./filters.js";
 
 const MODES = { remote: "Remote", hybrid: "Hybrid", onsite: "On-site", unknown: "" };
 const BADGES = { cr: "CR", latam: "LATAM", ambiguous: "Unclear" };
@@ -24,23 +24,49 @@ const count = document.querySelector("#count");
 const list = document.querySelector("#jobs");
 const template = document.querySelector("#job-card");
 
-/** A list item for one job, filled with textContent so no text from the APIs runs as HTML. */
-function jobCard(job) {
+/** Values without repeats or blanks, in the order they appear. */
+function distinct(values) {
+  return [...new Set(values.filter(Boolean))];
+}
+
+/** A link that opens one original posting in a new tab. */
+function postingLink(label, url) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.textContent = `${label} ↗`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+/** A list item for a job, or for the same job posted several times, filled with textContent. */
+function groupCard(group) {
   const card = template.content.firstElementChild.cloneNode(true);
-  card.querySelector(".title").textContent = job.title;
-  card.querySelector(".company").textContent = job.company;
-  card.querySelector(".location").textContent = job.location ?? "";
-  card.querySelector(".mode").textContent = MODES[job.remote_type] ?? "";
-  const badge = card.querySelector(".badge");
-  badge.textContent = BADGES[job.location_match] ?? "";
-  badge.classList.add(job.location_match);
-  card.querySelector(".seen").textContent = `First seen ${DAY.format(new Date(job.first_seen))}`;
-  const link = card.querySelector(".link");
-  const url = safeUrl(job.url);
-  if (url) {
-    link.href = url;
+  const jobs = group.jobs;
+  const places = distinct(jobs.map((job) => job.location));
+  card.querySelector(".title").textContent = group.title;
+  card.querySelector(".company").textContent = group.company;
+  card.querySelector(".location").textContent =
+    places.length > 1 ? `${places.length} locations` : (places[0] ?? "");
+  card.querySelector(".mode").textContent = distinct(jobs.map((job) => MODES[job.remote_type])).join(" / ");
+  for (const match of distinct(jobs.map((job) => job.location_match))) {
+    const badge = document.createElement("span");
+    badge.className = `badge ${match}`;
+    badge.textContent = BADGES[match] ?? "";
+    card.querySelector(".meta").append(badge);
+  }
+
+  // ISO dates sort as text, so the smallest one is the oldest.
+  const firstSeen = jobs.map((job) => job.first_seen).sort()[0];
+  const openings = places.length > 1 || jobs.length === 1 ? "" : ` · ${jobs.length} openings`;
+  card.querySelector(".seen").textContent = `First seen ${DAY.format(new Date(firstSeen))}${openings}`;
+
+  const links = postingLinks(group);
+  const box = card.querySelector(".links");
+  if (jobs.length === 1 && links.length === 1) {
+    box.append(postingLink("View posting", links[0].url));
   } else {
-    link.remove();
+    box.append(...links.map((link) => postingLink(link.label, link.url)));
   }
   return card;
 }
@@ -58,9 +84,11 @@ function criteria() {
 /** Draws the jobs that pass the current filters. */
 function render(jobs) {
   const shown = filterJobs(jobs, criteria());
-  list.replaceChildren(...shown.map(jobCard));
+  const groups = groupJobs(shown);
+  list.replaceChildren(...groups.map(groupCard));
+  const postings = groups.length < shown.length ? ` (${shown.length} postings)` : "";
   count.textContent = shown.length
-    ? `Showing ${shown.length} of ${jobs.length} jobs`
+    ? `Showing ${groups.length} jobs${postings}`
     : "No jobs match these filters.";
 }
 

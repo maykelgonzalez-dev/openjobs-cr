@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { companyNames, filterJobs, normalize, safeUrl } from "../../web/filters.js";
+import {
+  companyNames,
+  filterJobs,
+  groupJobs,
+  normalize,
+  postingLinks,
+  safeUrl,
+} from "../../web/filters.js";
 
 const JOBS = [
   {
@@ -64,4 +71,77 @@ test("normalize strips accents", () => {
 
 test("companyNames are unique and sorted", () => {
   assert.deepEqual(companyNames([...JOBS, JOBS[0]]), ["Backcountry", "Cloudbeds", "Encora"]);
+});
+
+const job = (title, company, location, url) => ({
+  title,
+  company,
+  location,
+  url,
+  location_match: "cr",
+  remote_type: "remote",
+});
+
+test("groupJobs joins same company and title", () => {
+  const jobs = [
+    job("React Engineer", "Bluelight", "Heredia", "https://a/1"),
+    job("Data Engineer", "Encora", "Costa Rica", "https://b/1"),
+    job("React Engineer", "Bluelight", "Liberia", "https://a/2"),
+  ];
+  assert.deepEqual(
+    groupJobs(jobs).map((group) => [group.title, group.jobs.length]),
+    [
+      ["React Engineer", 2],
+      ["Data Engineer", 1],
+    ],
+  );
+});
+
+test("groupJobs keeps companies apart", () => {
+  const jobs = [
+    job("QA Engineer", "Encora", "CR", "https://a/1"),
+    job("QA Engineer", "Experian", "CR", "https://b/1"),
+  ];
+  assert.equal(groupJobs(jobs).length, 2);
+});
+
+test("groupJobs ignores case, accents and spaces", () => {
+  const jobs = [
+    job("Ingeniería de Datos", "Encora", "CR", "https://a/1"),
+    job("ingenieria de datos ", "Encora", "CR", "https://a/2"),
+  ];
+  assert.equal(groupJobs(jobs).length, 1);
+});
+
+test("postingLinks names links by location", () => {
+  const [group] = groupJobs([
+    job("Dev", "Bluelight", "Heredia, Costa Rica", "https://a/1"),
+    job("Dev", "Bluelight", "Liberia, Costa Rica", "https://a/2"),
+  ]);
+  assert.deepEqual(
+    postingLinks(group).map((link) => link.label),
+    ["Heredia", "Liberia"],
+  );
+});
+
+test("postingLinks numbers openings in the same place", () => {
+  const [group] = groupJobs([
+    job("BA", "Encora", "Costa Rica", "https://a/1"),
+    job("BA", "Encora", "Costa Rica", "https://a/2"),
+  ]);
+  assert.deepEqual(
+    postingLinks(group).map((link) => link.label),
+    ["Opening 1", "Opening 2"],
+  );
+});
+
+test("postingLinks drops unsafe urls", () => {
+  const [group] = groupJobs([
+    job("Dev", "X", "Heredia", "javascript:alert(1)"),
+    job("Dev", "X", "Liberia", "https://a/2"),
+  ]);
+  assert.deepEqual(
+    postingLinks(group).map((link) => link.url),
+    ["https://a/2"],
+  );
 });

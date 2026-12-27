@@ -47,7 +47,7 @@
       <noscript>This page needs JavaScript to show the jobs.</noscript>
     </main>
 
-    <!-- One job card; app.js copies it and fills each field with textContent. -->
+    <!-- One card per job (or group of the same job); app.js copies it and fills it with textContent. -->
     <template id="job-card">
       <li class="job">
         <h2 class="title"></h2>
@@ -55,11 +55,10 @@
           <span class="company"></span>
           <span class="location"></span>
           <span class="mode"></span>
-          <span class="badge"></span>
         </p>
         <p class="foot">
           <span class="seen"></span>
-          <a class="link" target="_blank" rel="noopener noreferrer">View posting ↗</a>
+          <span class="links"></span>
         </p>
       </li>
     </template>

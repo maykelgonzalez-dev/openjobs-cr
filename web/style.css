@@ -158,10 +158,18 @@ a:focus-visible {
 
 .job .foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   justify-content: space-between;
   margin-top: 0.5rem;
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
 }
 
 a {

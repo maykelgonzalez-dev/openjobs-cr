@@ -34,3 +34,30 @@ export function safeUrl(url) {
 export function companyNames(jobs) {
   return [...new Set(jobs.map((job) => job.company))].sort();
 }
+
+/** Jobs with the same company and title in one group, in order of first appearance. */
+export function groupJobs(jobs) {
+  const groups = new Map();
+  for (const job of jobs) {
+    const key = `${normalize(job.company)}|${normalize(job.title).trim()}`;
+    if (!groups.has(key)) {
+      groups.set(key, { company: job.company, title: job.title, jobs: [] });
+    }
+    groups.get(key).jobs.push(job);
+  }
+  return [...groups.values()];
+}
+
+/** One safe link per posting, named after its place, or numbered when places repeat. */
+export function postingLinks(group) {
+  const links = group.jobs
+    .map((job) => ({ place: (job.location ?? "").split(",")[0].trim(), url: safeUrl(job.url) }))
+    .filter((link) => link.url);
+  const places = links.map((link) => link.place);
+  const byPlace = places.every(Boolean) && new Set(places).size === places.length;
+  const labeled = links.map((link, index) => ({
+    label: byPlace ? link.place : `Opening ${index + 1}`,
+    url: link.url,
+  }));
+  return byPlace ? labeled.sort((a, b) => a.label.localeCompare(b.label)) : labeled;
+}
