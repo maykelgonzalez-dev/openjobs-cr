@@ -1,4 +1,5 @@
-# Runs the pipeline every day and saves the database and report in the private data repo.
+# Runs the pipeline every day, saves the database and report in the private data repo
+# and publishes the web page with the fresh jobs.json on GitHub Pages.
 name: daily
 
 on:
@@ -58,3 +59,22 @@ jobs:
           git add openjobs.db reports
           git commit -m "data: daily run $(date -u +%F)"
           git push origin HEAD
+
+      # Packs web/ (the page and the new jobs.json) for the deploy job.
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: web
+
+  deploy:
+    needs: run
+    runs-on: ubuntu-latest
+    # Only this job can publish, and it never sees the data repo key.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
