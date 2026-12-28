@@ -89,6 +89,19 @@ def test_generated_at_is_included(conn):
     assert build_export(conn, TODAY)["generated_at"] == "2026-12-25T12:17:00+00:00"
 
 
+def test_dates_have_no_microseconds(conn):
+    # JavaScript only promises to read up to 3 decimals of a second.
+    now = TODAY.replace(microsecond=123456)
+    company_id = upsert_company(conn, EBANX)
+    save_jobs(conn, [make_job("1", published_at=now)], company_id, now=now)
+
+    data = build_export(conn, now)
+
+    assert data["generated_at"] == "2026-12-25T12:17:00+00:00"
+    assert data["jobs"][0]["first_seen"] == "2026-12-25T12:17:00+00:00"
+    assert data["jobs"][0]["published_at"] == "2026-12-25T12:17:00+00:00"
+
+
 def test_write_export_keeps_accents(tmp_path):
     data = {"jobs": [{"location": "San José"}]}
     path = tmp_path / "web" / "jobs.json"

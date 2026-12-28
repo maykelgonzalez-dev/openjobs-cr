@@ -28,7 +28,21 @@ def build_export(conn: sqlite3.Connection, generated_at: datetime) -> dict:
     cursor = conn.cursor()
     cursor.row_factory = sqlite3.Row  # rows readable by column name, only here
     jobs = [dict(row) for row in cursor.execute(OPEN_JOBS)]
-    return {"generated_at": generated_at.isoformat(), "count": len(jobs), "jobs": jobs}
+    for job in jobs:
+        job["first_seen"] = _seconds(job["first_seen"])
+        job["published_at"] = _seconds(job["published_at"])
+    return {
+        "generated_at": generated_at.isoformat(timespec="seconds"),
+        "count": len(jobs),
+        "jobs": jobs,
+    }
+
+
+def _seconds(iso_time: str | None) -> str | None:
+    """The same time without fractions of a second, which JavaScript may not read."""
+    if iso_time is None:
+        return None
+    return datetime.fromisoformat(iso_time).isoformat(timespec="seconds")
 
 
 def write_export(data: dict, path: Path) -> None:
