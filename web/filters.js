@@ -10,14 +10,17 @@ export function normalize(text) {
 
 /** Jobs that pass the search and every chosen filter. */
 export function filterJobs(jobs, { query = "", company = "", mode = "", showAmbiguous = false }) {
-  const words = normalize(query);
-  return jobs.filter(
-    (job) =>
+  // Each word must appear somewhere, in any order; extra spaces are ignored.
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  return jobs.filter((job) => {
+    const text = [job.title, job.company, job.location].map(normalize).join(" ");
+    return (
       (showAmbiguous || job.location_match !== "ambiguous") &&
       (!company || job.company === company) &&
       (!mode || job.remote_type === mode) &&
-      [job.title, job.company, job.location].map(normalize).join(" ").includes(words),
-  );
+      words.every((word) => text.includes(word))
+    );
+  });
 }
 
 /** The link if it is a web address, otherwise null (blocks "javascript:" links). */

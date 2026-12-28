@@ -34,6 +34,11 @@ const JOBS = [
 ];
 const titles = (jobs) => jobs.map((job) => job.title);
 
+test("search finds every word in any order, ignoring extra spaces", () => {
+  assert.deepEqual(titles(filterJobs(JOBS, { query: "  engineer encora jose " })), ["Data Engineer"]);
+  assert.deepEqual(titles(filterJobs(JOBS, { query: "engineer cloudbeds" })), []);
+});
+
 test("search ignores case and accents", () => {
   assert.deepEqual(titles(filterJobs(JOBS, { query: "JOSE" })), ["Data Engineer"]);
 });
