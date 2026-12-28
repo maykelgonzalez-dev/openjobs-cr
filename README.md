@@ -2,7 +2,7 @@
 
 A daily pipeline that collects tech job openings in Costa Rica from public recruiting-system APIs, normalizes them, stores them in SQLite without duplicates, writes a report and publishes a simple web page.
 
-**Live page:** https://maykelgonzalezcr.github.io/openjobs-cr/
+**Live page:** https://maykelgonzalez-dev.github.io/openjobs-cr/
 
 OpenJobs CR is an index, not an applicant tracking system: it shows minimal data for each opening and links to the original posting, where people apply. Job descriptions are never republished.
 
