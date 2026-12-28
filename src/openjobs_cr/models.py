@@ -65,3 +65,4 @@ class CompanyRun(BaseModel):
     jobs_saved: int | None = None
     status: Literal["ok", "error"]
     error: str | None = None
+    trusted: bool | None = None  # whether jobs closed on this answer; None if it failed

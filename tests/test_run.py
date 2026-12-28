@@ -178,6 +178,7 @@ def test_skipped_company_records_nothing(conn, raw, tmp_path, waits):
 
 
 DAY_3 = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+DAY_4 = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 EMPTY = {"jobs": []}
 
 
@@ -193,24 +194,31 @@ def test_first_empty_response_closes_nothing(conn, raw, tmp_path, waits):
     assert open_job_count(conn) == 1
 
 
-def test_second_empty_response_closes_jobs(conn, raw, tmp_path, waits):
+def test_third_empty_response_closes_jobs(conn, raw, tmp_path, waits):
     run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
     run_all([EBANX], fake_client(EMPTY), conn, tmp_path, TOMORROW)
-
     run_all([EBANX], fake_client(EMPTY), conn, tmp_path, DAY_3)
 
+    run_all([EBANX], fake_client(EMPTY), conn, tmp_path, DAY_4)
+
     closed_at = conn.execute("SELECT closed_at FROM jobs").fetchone()[0]
-    assert closed_at == DAY_3.isoformat()
+    assert closed_at == DAY_4.isoformat()
 
 
-def test_answer_without_cr_jobs_closes_at_once(conn, raw, tmp_path, waits):
-    run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
-    others = {**raw, "jobs": [j for j in raw["jobs"] if j["location"]["name"] != "Costa Rica"]}
+def copies(raw: dict, in_cr: bool, count: int) -> list[dict]:
+    """`count` copies, with new ids, of the fixture's job in Costa Rica or of one outside it."""
+    job = next(j for j in raw["jobs"] if (j["location"]["name"] == "Costa Rica") is in_cr)
+    return [{**job, "id": job["id"] * 100 + n} for n in range(count)]
 
-    run_all([EBANX], fake_client(others), conn, tmp_path, TOMORROW)
 
-    assert len(others["jobs"]) == 3
-    assert open_job_count(conn) == 0
+def test_cr_only_drop_closes_nothing(conn, raw, tmp_path, waits):
+    big = {**raw, "jobs": copies(raw, True, 5) + copies(raw, False, 10)}
+    run_all([EBANX], fake_client(big), conn, tmp_path, TODAY)
+
+    # 10 of 15 jobs is no drop, but all 5 CR jobs are gone.
+    run_all([EBANX], fake_client({**raw, "jobs": copies(raw, False, 10)}), conn, tmp_path, TOMORROW)
+
+    assert open_job_count(conn) == 5
 
 
 def one_other_job(raw: dict) -> dict:
@@ -226,11 +234,21 @@ def test_sudden_drop_closes_nothing(conn, raw, tmp_path, waits):
     assert open_job_count(conn) == 1
 
 
-def test_confirmed_drop_closes_jobs(conn, raw, tmp_path, waits):
+def test_partial_recovery_closes_nothing(conn, raw, tmp_path, waits):
     run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
     run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, TOMORROW)
 
     run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, DAY_3)
 
+    assert open_job_count(conn) == 1
+
+
+def test_confirmed_drop_closes_jobs(conn, raw, tmp_path, waits):
+    run_all([EBANX], fake_client(raw), conn, tmp_path, TODAY)
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, TOMORROW)
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, DAY_3)
+
+    run_all([EBANX], fake_client(one_other_job(raw)), conn, tmp_path, DAY_4)
+
     closed_at = conn.execute("SELECT closed_at FROM jobs").fetchone()[0]
-    assert closed_at == DAY_3.isoformat()
+    assert closed_at == DAY_4.isoformat()

@@ -125,7 +125,8 @@ CREATE TABLE runs (
   jobs_kept INTEGER,            -- tras el filtro de ubicación
   jobs_saved INTEGER,
   status TEXT NOT NULL,         -- ok | error
-  error TEXT
+  error TEXT,
+  trusted INTEGER               -- 1 si se cerraron vacantes con esta respuesta; 0 si no (§6); NULL si falló
 );
 ```
 
@@ -150,7 +151,7 @@ Si el `.db` no se puede descargar, la corrida falla; nunca empieza con una base 
 
 ## 6. Reglas de negocio
 - **Idempotencia:** correr el pipeline dos veces con las mismas respuestas no duplica vacantes ni cambia `first_seen`. Sí cambian `last_seen` y la tabla `runs`, que suma filas por cada corrida.
-- **Cierre:** si una empresa falla, no se cierra ninguna de sus vacantes. Si la respuesta cae de golpe (menos del 40% de lo que devolvió la corrida anterior, o cero en su primera corrida) y la empresa tiene vacantes abiertas, no se cierra nada en esa corrida: el reporte lo avisa como "Sudden drop", y se cierran si la siguiente corrida confirma la caída. Una respuesta vacía es el caso extremo de esta regla.
+- **Cierre:** si una empresa falla, no se cierra ninguna de sus vacantes. Cada respuesta se compara con la última respuesta confiable de la empresa (no con la corrida anterior, que pudo ser una falla). No se le cree si trae menos del 40% del total de esa respuesta, o menos del 40% de sus vacantes en Costa Rica cuando eran al menos 5; tampoco si es la primera corrida y viene vacía. En ese caso no se cierra nada, `runs.trusted` queda en 0 y el reporte lo avisa como "Sudden drop". Si la caída dura 3 corridas seguidas, se acepta y las vacantes se cierran en la tercera. Una respuesta vacía es el caso extremo de esta regla.
 - **Reapertura:** si una vacante con `closed_at` vuelve a aparecer, se limpia `closed_at`.
 - **Filtro Costa Rica:** compara palabras completas, sin distinguir tildes ni mayúsculas. Se aplica la primera regla que se cumpla:
   1. La API trae el país en un campo propio: si es CR, entra. Si es otro país, solo entra por la regla 3 (abierta a LATAM); las reglas de "ambigua" no aplican, porque "San Jose" con país US es San José, California.

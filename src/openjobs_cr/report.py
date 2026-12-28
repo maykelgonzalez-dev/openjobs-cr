@@ -5,7 +5,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from openjobs_cr.db import DROP_LIMIT
+from openjobs_cr.db import MAX_LOW_RUNS
 
 COSTA_RICA = ZoneInfo("America/Costa_Rica")
 MATCHES = ("cr", "latam", "ambiguous")
@@ -33,18 +33,22 @@ WHERE j.closed_at = :run_id
 ORDER BY c.name, j.title
 """
 
-# The answer was not trusted, so nothing closed (see db.trusted_answer).
+# Untrusted answers of this run, with the company's last trusted one (see db.trusted_answer).
 SUDDEN_DROPS = """
-SELECT c.name, r.jobs_fetched, COUNT(j.id),
-  (SELECT p.jobs_fetched FROM runs p
-   WHERE p.company_id = r.company_id AND p.status = 'ok' AND p.id < r.id
-   ORDER BY p.id DESC LIMIT 1) AS previous
+SELECT c.name, r.jobs_fetched, r.jobs_kept,
+  (SELECT COUNT(*) FROM jobs j WHERE j.company_id = r.company_id AND j.closed_at IS NULL),
+  t.jobs_fetched, t.jobs_kept,
+  (SELECT COUNT(*) FROM runs l
+   WHERE l.company_id = r.company_id AND l.status = 'ok' AND l.trusted = 0
+     AND l.id <= r.id AND l.id > COALESCE(t.id, 0))
 FROM runs r
 JOIN companies c ON c.id = r.company_id
-JOIN jobs j ON j.company_id = r.company_id AND j.closed_at IS NULL
-WHERE r.run_id = :run_id AND r.status = 'ok'
-GROUP BY r.id
-HAVING (previous IS NULL AND r.jobs_fetched = 0) OR r.jobs_fetched < previous * :drop_limit
+LEFT JOIN runs t ON t.id = (
+  SELECT MAX(p.id) FROM runs p
+  WHERE p.company_id = r.company_id AND p.status = 'ok' AND p.trusted = 1 AND p.id < r.id
+)
+WHERE r.run_id = :run_id AND r.status = 'ok' AND r.trusted = 0
+  AND EXISTS (SELECT 1 FROM jobs j WHERE j.company_id = r.company_id AND j.closed_at IS NULL)
 ORDER BY c.name
 """
 
@@ -65,15 +69,21 @@ ORDER BY c.name
 
 def build_report(conn: sqlite3.Connection, run_id: str) -> str:
     """Write the Markdown report of one run."""
-    params = {"run_id": run_id, "drop_limit": DROP_LIMIT}
+    params = {"run_id": run_id}
     open_by_match = dict(conn.execute(OPEN_BY_MATCH).fetchall())
     new = conn.execute(NEW_JOBS, params).fetchall()
     closed = conn.execute(CLOSED_JOBS, params).fetchall()
     warnings = [
-        f"**Sudden drop:** {name} returned {fetched} jobs but has {count} open"
-        + ("" if previous is None else f" (the run before returned {previous})")
-        + ". Nothing closed; they close if the next run confirms it."
-        for name, fetched, count, previous in conn.execute(SUDDEN_DROPS, params)
+        f"**Sudden drop:** {name} returned {fetched} jobs ({kept} in CR) but has {count} open; "
+        + (
+            "no trusted run yet."
+            if base_fetched is None
+            else f"the last trusted run returned {base_fetched} ({base_kept} in CR)."
+        )
+        + f" Nothing closed (low run {low} of {MAX_LOW_RUNS})."
+        for name, fetched, kept, count, base_fetched, base_kept, low in conn.execute(
+            SUDDEN_DROPS, params
+        )
     ] + [
         f"**Inconsistent counts:** {name} kept {kept} jobs but saved {saved}."
         for name, kept, saved in conn.execute(INCONSISTENT, params)

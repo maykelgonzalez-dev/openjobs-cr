@@ -4,7 +4,14 @@ from datetime import UTC, datetime
 
 import pytest
 
-from openjobs_cr.db import close_missing, init_db, save_jobs, trusted_answer, upsert_company
+from openjobs_cr.db import (
+    Baseline,
+    close_missing,
+    init_db,
+    save_jobs,
+    trusted_answer,
+    upsert_company,
+)
 from openjobs_cr.models import Company, Job
 
 EBANX = Company(name="EBANX", ats="greenhouse", token="ebanx")
@@ -154,16 +161,36 @@ def test_closed_job_keeps_its_closing_date(conn):
 
 
 @pytest.mark.parametrize(
-    ("fetched", "previous", "trusted"),
+    ("fetched", "kept", "baseline", "low_runs", "trusted"),
     [
-        (5, None, True),  # first run with jobs
-        (0, None, False),  # first run, empty: could be a glitch
-        (0, 0, True),  # empty twice in a row: confirmed
-        (0, 50, False),  # sudden empty answer
-        (3, 1018, False),  # sudden drop, like Bluelight on 2026-12-27
-        (4, 10, True),  # exactly 40% of the run before is still trusted
-        (3, 10, False),  # below 40%
+        (5, 1, None, 0, True),  # first run with jobs
+        (0, 0, None, 0, False),  # first run, empty: could be a glitch
+        (3, 0, Baseline(1018, 50), 0, False),  # sudden drop, like Bluelight on 2026-12-27
+        (300, 15, Baseline(1018, 50), 1, False),  # partial recovery after a glitch
+        (300, 15, Baseline(1018, 50), 2, True),  # third low run in a row: the drop is real
+        (980, 0, Baseline(1000, 20), 0, False),  # a glitch that only lost the CR jobs
+        (400, 8, Baseline(1000, 20), 0, True),  # exactly 40% of both is still trusted
+        (10, 1, Baseline(10, 3), 0, True),  # under 5 CR jobs, their count is not checked
+        (0, 0, Baseline(0, 0), 0, True),  # still empty, nothing changed
     ],
 )
-def test_trusted_answer(fetched, previous, trusted):
-    assert trusted_answer(fetched, previous) is trusted
+def test_trusted_answer(fetched, kept, baseline, low_runs, trusted):
+    assert trusted_answer(fetched, kept, baseline, low_runs) is trusted
+
+
+def test_init_db_adds_trusted_to_old_databases():
+    old = sqlite3.connect(":memory:")
+    old.execute(
+        "CREATE TABLE runs (id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, company_id INTEGER,"
+        " started_at TEXT NOT NULL, finished_at TEXT, jobs_fetched INTEGER, jobs_kept INTEGER,"
+        " jobs_saved INTEGER, status TEXT NOT NULL, error TEXT)"
+    )
+    old.execute("INSERT INTO runs (run_id, started_at, status) VALUES ('r1', 'now', 'ok')")
+    old.execute("INSERT INTO runs (run_id, started_at, status) VALUES ('r1', 'now', 'error')")
+
+    init_db(old)
+
+    assert old.execute("SELECT status, trusted FROM runs ORDER BY id").fetchall() == [
+        ("ok", 1),
+        ("error", None),
+    ]

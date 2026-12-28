@@ -49,6 +49,7 @@ def make_run(company_id: int, **fields) -> CompanyRun:
         "jobs_fetched": 10,
         "jobs_kept": 1,
         "jobs_saved": 1,
+        "trusted": True,
     }
     return CompanyRun(**(values | fields))
 
@@ -116,22 +117,26 @@ def test_lists_companies_with_errors(conn):
 def test_warns_about_empty_answers(conn):
     company_id = upsert_company(conn, EBANX)
     save_jobs(conn, [make_job("1"), make_job("2")], company_id, now=YESTERDAY)
-    record_run(conn, make_run(company_id, jobs_fetched=0, jobs_kept=0, jobs_saved=0))
+    record_run(conn, make_run(company_id, jobs_fetched=0, jobs_kept=0, jobs_saved=0, trusted=False))
 
     warnings = section(build_report(conn, RUN_ID), "Warnings")
 
-    assert "EBANX returned 0 jobs but has 2 open" in warnings
+    assert "EBANX returned 0 jobs (0 in CR) but has 2 open; no trusted run yet" in warnings
 
 
 def test_warns_about_sudden_drops(conn):
     company_id = upsert_company(conn, EBANX)
     save_jobs(conn, [make_job("1"), make_job("2")], company_id, now=YESTERDAY)
-    record_run(conn, make_run(company_id, run_id=YESTERDAY.isoformat(), jobs_fetched=1018))
-    record_run(conn, make_run(company_id, jobs_fetched=3, jobs_kept=0, jobs_saved=0))
+    yesterday = make_run(company_id, run_id=YESTERDAY.isoformat(), jobs_fetched=1018, jobs_kept=50)
+    record_run(conn, yesterday)
+    record_run(conn, make_run(company_id, jobs_fetched=3, jobs_kept=0, jobs_saved=0, trusted=False))
 
     warnings = section(build_report(conn, RUN_ID), "Warnings")
 
-    assert "EBANX returned 3 jobs but has 2 open (the run before returned 1018)" in warnings
+    assert (
+        "EBANX returned 3 jobs (0 in CR) but has 2 open; "
+        "the last trusted run returned 1018 (50 in CR). Nothing closed (low run 1 of 3)."
+    ) in warnings
 
 
 def test_flags_inconsistent_counts(conn):

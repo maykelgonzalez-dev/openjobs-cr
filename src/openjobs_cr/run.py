@@ -20,7 +20,8 @@ from openjobs_cr.connectors.smartrecruiters import (
 from openjobs_cr.db import (
     close_missing,
     init_db,
-    last_fetched,
+    last_trusted,
+    low_runs,
     record_run,
     save_jobs,
     trusted_answer,
@@ -73,8 +74,10 @@ def run_company(
     company_id = upsert_company(conn, company)
     saved = save_jobs(conn, kept, company_id, now)
     # Only reached when the fetch worked: a failing company closes nothing.
-    # A sudden drop may be a glitch, so jobs close only if the next run confirms it.
-    if trusted_answer(len(fetched), last_fetched(conn, company_id)):
+    # A sudden drop may be a glitch, so jobs close only once it lasts (see db.trusted_answer).
+    baseline = last_trusted(conn, company_id)
+    trusted = trusted_answer(len(fetched), len(kept), baseline, low_runs(conn, company_id))
+    if trusted:
         close_missing(conn, company_id, now)
     return CompanyRun(
         run_id=now.isoformat(),
@@ -85,6 +88,7 @@ def run_company(
         jobs_kept=len(kept),
         jobs_saved=saved,
         status="ok",
+        trusted=trusted,
     )
 
 

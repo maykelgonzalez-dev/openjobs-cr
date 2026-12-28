@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Iterable
 from datetime import datetime
+from typing import NamedTuple
 
 from openjobs_cr.models import Company, CompanyRun, Job
 
@@ -44,7 +45,8 @@ CREATE TABLE IF NOT EXISTS runs (
   jobs_kept INTEGER,
   jobs_saved INTEGER,
   status TEXT NOT NULL,
-  error TEXT
+  error TEXT,
+  trusted INTEGER  -- 1 if jobs closed on this answer, 0 if not; NULL when it failed
 );
 """
 
@@ -83,9 +85,15 @@ ON CONFLICT (source, source_job_id) DO UPDATE SET
 
 
 def init_db(conn: sqlite3.Connection) -> None:
-    """Create the tables if they do not exist yet."""
+    """Create the tables if they do not exist yet, and update older databases."""
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(runs)")}
+    if "trusted" not in columns:
+        # Databases made before the column existed: their ok runs closed jobs.
+        with conn:
+            conn.execute("ALTER TABLE runs ADD COLUMN trusted INTEGER")
+            conn.execute("UPDATE runs SET trusted = 1 WHERE status = 'ok'")
 
 
 def upsert_company(conn: sqlite3.Connection, company: Company) -> int:
@@ -124,10 +132,10 @@ def close_missing(conn: sqlite3.Connection, company_id: int, now: datetime) -> i
 INSERT_RUN = """
 INSERT INTO runs (
   run_id, company_id, started_at, finished_at,
-  jobs_fetched, jobs_kept, jobs_saved, status, error
+  jobs_fetched, jobs_kept, jobs_saved, status, error, trusted
 ) VALUES (
   :run_id, :company_id, :started_at, :finished_at,
-  :jobs_fetched, :jobs_kept, :jobs_saved, :status, :error
+  :jobs_fetched, :jobs_kept, :jobs_saved, :status, :error, :trusted
 )
 """
 
@@ -141,29 +149,59 @@ def record_run(conn: sqlite3.Connection, run: CompanyRun) -> None:
         conn.execute(INSERT_RUN, row)
 
 
-LAST_FETCHED = """
-SELECT jobs_fetched FROM runs
-WHERE company_id = ? AND status = 'ok'
+class Baseline(NamedTuple):
+    """The counts of the company's last trusted answer."""
+
+    fetched: int
+    kept: int
+
+
+LAST_TRUSTED = """
+SELECT jobs_fetched, jobs_kept FROM runs
+WHERE company_id = ? AND status = 'ok' AND trusted = 1
 ORDER BY id DESC
 LIMIT 1
 """
 
+# Untrusted answers since the last trusted one: the length of the current low streak.
+LOW_RUNS = """
+SELECT COUNT(*) FROM runs
+WHERE company_id = :company_id AND status = 'ok' AND trusted = 0
+  AND id > COALESCE(
+    (SELECT MAX(id) FROM runs WHERE company_id = :company_id AND status = 'ok' AND trusted = 1),
+    0
+  )
+"""
 
-def last_fetched(conn: sqlite3.Connection, company_id: int) -> int | None:
-    """How many jobs the company's last successful run fetched; None if it never ran."""
-    row = conn.execute(LAST_FETCHED, (company_id,)).fetchone()
-    return row[0] if row else None
+
+def last_trusted(conn: sqlite3.Connection, company_id: int) -> Baseline | None:
+    """The counts of the company's last trusted answer; None if there is none yet."""
+    row = conn.execute(LAST_TRUSTED, (company_id,)).fetchone()
+    return Baseline(*row) if row else None
 
 
-# An answer below 40% of the run before (a drop of more than 60%) may be a glitch.
+def low_runs(conn: sqlite3.Connection, company_id: int) -> int:
+    """How many untrusted answers in a row the company gave since its last trusted one."""
+    return conn.execute(LOW_RUNS, {"company_id": company_id}).fetchone()[0]
+
+
+# An answer below 40% of the last trusted one (a drop of more than 60%) may be a glitch.
 DROP_LIMIT = 0.4
+# A drop that lasts this many runs in a row is real, so jobs close on the last one.
+MAX_LOW_RUNS = 3
+# With fewer CR jobs than this, a big change in their count is normal, not a glitch.
+MIN_CR_JOBS = 5
 
 
-def trusted_answer(fetched: int, previous: int | None) -> bool:
-    """Whether an answer is safe to close missing jobs on, given the run before."""
-    if previous is None:
+def trusted_answer(fetched: int, kept: int, baseline: Baseline | None, low_runs: int) -> bool:
+    """Whether an answer is safe to close missing jobs on."""
+    if low_runs >= MAX_LOW_RUNS - 1:
+        return True
+    if baseline is None:
         return fetched > 0
-    return fetched >= previous * DROP_LIMIT
+    if fetched < baseline.fetched * DROP_LIMIT:
+        return False
+    return baseline.kept < MIN_CR_JOBS or kept >= baseline.kept * DROP_LIMIT
 
 
 def _job_row(job: Job, company_id: int, now: datetime) -> dict:
